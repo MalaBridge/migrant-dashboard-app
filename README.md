@@ -43,6 +43,8 @@ ANDROID_HOME=~/Android/Sdk KEYSTORE_PASS='choose-a-password' R8_JAR=/path/to/r8.
 
 `R8_JAR` is optional: a newer D8 from Google Maven (`com.android.tools:r8`). The D8 bundled in build-tools 34 crashes on classes built by recent JDKs. The first build creates `android/release.keystore` (git-ignored). Keep it safe: updates must be signed with the same key.
 
+**Releases.** Push a version tag (`git tag v0.2.2 && git push origin v0.2.2`) and the *Build Android APK* workflow builds the APK and attaches it to a GitHub release. It does this only when the repo secrets `KEYSTORE_B64` (`base64 -w0 android/release.keystore`) and `KEYSTORE_PASS` are set. Without them it builds with a throwaway key and keeps the APK as a workflow artifact only, so a release never carries an APK that can't update the installed app. Bump `VERSION` in `js/app.js` first: it becomes the APK's version.
+
 ## Run it locally
 
 No build step and no dependencies.
