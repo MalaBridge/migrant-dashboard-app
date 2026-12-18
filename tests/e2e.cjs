@@ -195,6 +195,54 @@ const mocks = {
   await e.p.reload(); await e.p.waitForSelector('#fx-body .err');
   check('offline with no cache: clear error, clocks still work', /\d\d:\d\d/.test(await e.p.textContent('#t-home')));
 
+
+  // ---- Android app mode: headlines come from Google News through the native /__fetch bridge
+  const rss = items => `<?xml version="1.0"?><rss><channel>${items.map(([t, src, site, h]) =>
+    `<item><title>${t} - ${src}</title><link>https://news.google.com/rss/articles/${encodeURIComponent(t)}</link>` +
+    `<pubDate>${new Date(Date.now() - h * 36e5).toUTCString()}</pubDate><source url="https://${site}">${src}</source></item>`).join('')}</channel></rss>`;
+  const feeds = {
+    'g1.globo.com': [['Synthetic g1 story number one', 'g1', 'g1.globo.com', 1], ['Synthetic g1 story number two', 'g1', 'g1.globo.com', 3]],
+    'poder360.com.br': [['Synthetic Poder360 story one', 'Poder360', 'poder360.com.br', 2], ['Synthetic Poder360 story two', 'Poder360', 'poder360.com.br', 4]],
+    'rte.ie': [['Synthetic RTE story number one', 'RTÉ', 'rte.ie', 1]],
+    top: [['Synthetic Irish top story one', 'Irish Examiner', 'irishexaminer.com', 1]],
+  };
+  const a = await ctx({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 1 });
+  const asked = [];
+  await a.c.addInitScript(() => { window.MALABRIDGE_APK = true; });
+  await a.c.route(/\/__fetch\?/, route => {
+    const feed = new URL(route.request().url()).searchParams.get('url'); asked.push(feed);
+    const q = new URL(feed).searchParams.get('q') || '';
+    const site = (q.match(/site:(\S+)/) || [])[1];
+    if (site && !feeds[site]) return route.fulfill({ status: 502, body: 'down' });
+    route.fulfill({ status: 200, contentType: 'text/xml', body: rss(site ? feeds[site] : feeds.top) });
+  });
+  await a.p.goto(APP);
+  await a.p.evaluate(() => localStorage.setItem('bridge:settings', JSON.stringify({
+    home: { name: 'São Paulo', admin1: 'São Paulo', cc: 'BR', lat: -23.55, lon: -46.63, tz: 'America/Sao_Paulo' },
+    here: { name: 'Dublin', admin1: 'Leinster', cc: 'IE', lat: 53.35, lon: -6.26, tz: 'Europe/Dublin' },
+    news: { home: ['poder360.com.br', 'g1.globo.com', 'cnnbrasil.com.br'], here: [] } })));
+  await a.p.reload(); await a.p.waitForSelector('#card-news a[href^="https://news.google.com/"]', { timeout: 10000 });
+  const ahl = await a.p.textContent('#card-news');
+  check('app: one Google News request per outlet, top stories when none chosen',
+    asked.filter(u => u.includes('site%3A') || u.includes('site:')).length === 3 && asked.some(u => /news\.google\.com\/rss\?hl=en-IE/.test(u)));
+  const firstTwo = await a.p.evaluate(() => [...document.querySelectorAll('#card-news a')].map(x => x.textContent).filter(t => /Synthetic (g1|Poder360)/.test(t)).slice(0, 2).join('|'));
+  check(`app: outlets mixed, not one outlet first (${firstTwo.replace(/Synthetic /g, '')})`, /g1/.test(firstTwo) && /Poder360/.test(firstTwo));
+  check('app: a failing outlet does not hide the others; Ireland shows top stories', ahl.includes('Synthetic Irish top story one') && !ahl.includes("Couldn't load"));
+  check('app: source suffix stripped from titles', !ahl.includes('number one - g1'));
+  // the seconds and the time-difference box must not touch on a narrow phone
+  for (const h24 of [true, false]) {
+    await a.p.evaluate(v => { const s = JSON.parse(localStorage.getItem('bridge:settings')); s.h24 = v; localStorage.setItem('bridge:settings', JSON.stringify(s)); }, h24);
+    await a.p.reload(); await a.p.waitForSelector('#t-home'); await a.p.waitForTimeout(1200);
+    const hit = await a.p.evaluate(() => {
+      const r = s => document.querySelector(s).getBoundingClientRect();
+      const ov = (x, y) => x.left < y.right && y.left < x.right && x.top < y.bottom && y.top < x.bottom;
+      const H = r('#t-home'), D = r('.gap'), E = r('#t-here');
+      return ov(H, D) || ov(E, D) || ov(H, E) || document.querySelector('#t-home').scrollWidth > document.querySelector('#t-home').clientWidth + 1;
+    });
+    check(`clock and time-difference box don't collide at 360px (${h24 ? '24h' : '12h'})`, !hit);
+  }
+  await a.c.close();
+
   await browser.close();
   const real = errors.filter(x => !/ERR_FAILED|net::|Failed to load resource/.test(x));
   console.log(results.join('\n'));

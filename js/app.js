@@ -3,7 +3,7 @@ import * as API from './services.js';
 import { CITIES, countryName, currencyOf, wikiLang, nearestAirport, newsPresets, cleanDomain, outletLabel, placeWords } from './data.js';
 import { MALA_SVG, buildNotes, NOTE_LABEL } from './mascot.js';
 
-const VERSION = '0.2.0';
+const VERSION = '0.2.1';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -349,12 +349,12 @@ async function loadNews(force) {
       return `<div class="news-col">
         <h3>${esc(countryName(S[k].cc))} <span class="muted">${names.length ? '· ' + esc(names.join(', ')) : '· all outlets'}</span></h3>
         ${list.length ? `<ul class="news">${list.map(newsItem).join('')}</ul>`
-          : `<p class="muted small">No stories from ${names.length ? esc(names.join(', ')) : 'here'} in the open news index in the last two days.
+          : `<p class="muted small">No stories from ${names.length ? esc(names.join(', ')) : 'here'} in the last two days.
              ${(S.news[k] || []).map(dm => `<a href="https://${esc(dm)}" target="_blank" rel="noopener noreferrer">Open ${esc(outletLabel(S[k].cc, dm))}</a>`).join(' · ')}</p>`}
         <button class="link" type="button" data-more="${k}">More from ${esc(countryName(S[k].cc))} <span aria-hidden="true">›</span></button>
       </div>`;
     }).join('')}</div>
-    <p class="meta">${d.stale ? '<b class="warn">Offline · saved headlines.</b> ' : ''}Newest first, from the GDELT open news index. Nothing is ranked for engagement · ${esc(ago(d.fetchedAt))} ·
+    <p class="meta">${d.stale ? '<b class="warn">Offline · saved headlines.</b> ' : ''}Newest first, via ${esc(d.via || 'GDELT open news index')}. Nothing is ranked for engagement · ${esc(ago(d.fetchedAt))} ·
       <button class="link" type="button" id="news-sources">Change sources</button></p>`;
   } catch {
     body.innerHTML = `<p class="err">Couldn't load headlines and there's no saved copy yet. Check your connection and tap refresh.</p>`;
@@ -367,7 +367,7 @@ function timeCard() {
       <p class="label">${k === 'home' ? 'Home' : 'Here'} · ${esc(S[k].name)}</p>
       <p class="big" id="t-${k}"></p>
       <p class="sub" id="t-${k}-sub"></p></div>`;
-  return `<section class="card time" id="card-time" aria-labelledby="h-time">
+  return `<section class="card time${S.h24 ? '' : ' h12'}" id="card-time" aria-labelledby="h-time">
     <div class="card-h"><h2 id="h-time">Time</h2><p class="tag" id="t-tag"></p></div>
     <div class="clocks">${clock('home')}
       <div class="gap" aria-hidden="true"><span class="diff" id="t-diff"></span><span class="gap-sub" id="t-diff-sub"></span></div>
@@ -637,8 +637,8 @@ async function openNews(side) {
   try {
     const d = await API.getNews(newsSides());
     const list = d.by?.[side] || [];
-    html += list.length ? `<ul class="news">${list.map(newsItem).join('')}</ul>` : '<p class="muted">No stories in the open news index in the last two days.</p>';
-    html += `<p class="meta">${d.stale ? '<b class="warn">Offline · saved headlines.</b> ' : ''}GDELT open news index · ${esc(ago(d.fetchedAt))}</p>`;
+    html += list.length ? `<ul class="news">${list.map(newsItem).join('')}</ul>` : '<p class="muted">No stories in the last two days.</p>';
+    html += `<p class="meta">${d.stale ? '<b class="warn">Offline · saved headlines.</b> ' : ''}Via ${esc(d.via || 'GDELT open news index')} · ${esc(ago(d.fetchedAt))}</p>`;
   } catch { html += `<p class="err">Couldn't load headlines. Check your connection.</p>`; }
   html += `<div id="feeds"></div><p class="row-links">
     ${(S.news[side] || []).map(dm => `<a class="btn ext" href="https://${esc(dm)}" target="_blank" rel="noopener noreferrer">${esc(outletLabel(cc, dm))}${I.ext}</a>`).join('')}
@@ -683,7 +683,7 @@ function openAbout() {
         <li>Time zones: your device's own time-zone database. Works offline.</li>
         <li>Exchange rates: European Central Bank via Frankfurter, fallback open.er-api.com.</li>
         <li>Weather and city search: Open-Meteo.</li>
-        <li>Headlines: GDELT open news index, filtered to the outlets you chose, plus any RSS feeds you add.</li>
+        <li>Headlines: in the Android app, Google News RSS filtered to the outlets you chose (fetched without cookies or an account); on the web, the GDELT open news index. Plus any RSS feeds you add.</li>
         <li>Mala's facts: Wikipedia (on this day, and summaries of your cities and countries).</li>
         <li>Public holidays: Nager.Date.</li>
         <li>Trending: Wikimedia's public reading statistics.</li>

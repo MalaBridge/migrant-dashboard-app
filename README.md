@@ -12,7 +12,7 @@ Mascot: **Mala** (Portuguese for suitcase), a small sticker-covered suitcase wit
 | Top (daily use) | Bottom buttons (when you need them) |
 |---|---|
 | **Time**: both clocks, the gap (DST-aware), "good time to call home?", a 24-hour overlap bar, and the next clock change | **Weather**: now + 5 days for both cities |
-| **Money**: rate, weekly change, 30-day chart, converter, swap direction | **News from home / News here**: headlines from the GDELT open news index, plus your own RSS feeds |
+| **Money**: rate, weekly change, 30-day chart, converter, swap direction | **News from home / News here**: headlines from your chosen outlets (Google News in the Android app, the GDELT open index on the web), plus your own RSS feeds |
 | **Flights**: your route with dates, one tap to Google Flights / Skyscanner / Kayak / Momondo, plus a private fare log | **Trending**: what each country is reading most on Wikipedia, plus Google Trends links |
 | **Headlines**: the newest stories from the newspapers/sites you picked at setup (e.g. g1 + RTÉ), side by side | |
 
@@ -74,7 +74,7 @@ A real-browser run (Playwright) of setup, every card and panel, settings, offlin
 | Time zones | Your device's IANA database (`Intl`) | Offline, follows DST rules automatically |
 | Exchange rates | [Frankfurter](https://frankfurter.app) (European Central Bank) | Fallback: open.er-api.com for currencies the ECB doesn't publish |
 | Weather, city search | [Open-Meteo](https://open-meteo.com) | |
-| Headlines | [GDELT](https://www.gdeltproject.org) DOC API, filtered to your chosen outlets (`domain:`) | Newest first, not ranked by engagement. Small outlets may not be indexed. RSS feeds can be added too |
+| Headlines | Android app: Google News RSS, one `site:` search per chosen outlet (or the country's top stories), fetched by the app itself. Web: [GDELT](https://www.gdeltproject.org) DOC API filtered to your outlets (`domain:`) | Newest first, not ranked by engagement. Small outlets may not be indexed. RSS feeds can be added too |
 | Mala's facts | Wikipedia REST API (on this day, page summaries) | English Wikipedia; events picked when they mention your countries or cities |
 | Public holidays | [Nager.Date](https://date.nager.at) | |
 | Trending | Wikimedia pageviews, top articles per country | Real reading counts, usually one or two days behind |

@@ -84,29 +84,109 @@ export async function geocode(q) {
   }));
 }
 
-// ---------- News (GDELT open news index; one request covers both places)
+// ---------- News
+// Android app: Google News RSS per side (your outlets via site:, or the country's top stories),
+//   fetched by the native shell (no browser CORS limits, no cookies).
+// Web: GDELT open news index (slow and rate-limited, so a long timeout and one retry).
 // sides: { home: {cc, domains:[...]}, here: {cc, domains:[...]} }
-// With domains chosen, only those outlets; otherwise everything published in that country.
+export const NATIVE = !!globalThis.MALABRIDGE_APK;
 const gdeltName = cc => ({ GB: 'uk', US: 'us', CZ: 'czechrepublic', KR: 'southkorea' }[cc] || countryName(cc).toLowerCase().replace(/[^a-z]/g, ''));
 const sideKey = s => s.domains?.length ? s.domains.join('+') : s.cc;
+
+/** Fetch text through the Android shell (same-origin path served by AssetClient). */
+async function nativeText(url, ms = 15000) {
+  const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms);
+  try {
+    const r = await fetch('/__fetch?url=' + encodeURIComponent(url), { signal: ac.signal });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return await r.text();
+  } finally { clearTimeout(t); }
+}
+
+/** Google News edition for a country: hl, gl, ceid. */
+export function gnEdition(cc) {
+  const lang = wikiLang(cc);
+  const ce = lang === 'pt' ? (cc === 'BR' ? 'pt-419' : 'pt-150') : lang === 'es' ? (cc === 'ES' ? 'es' : 'es-419') : lang;
+  return `hl=${lang}-${cc}&gl=${cc}&ceid=${cc}:${ce}`;
+}
+/** One feed URL per outlet (Google News only honours the first site: in an OR query),
+ *  or the country's top stories when no outlets are chosen. */
+export function gnUrls(side) {
+  const ed = gnEdition(side.cc);
+  if (!side.domains?.length) return [`https://news.google.com/rss?${ed}`];
+  return side.domains.map(d => `https://news.google.com/rss/search?q=${encodeURIComponent(`site:${d} when:2d`)}&${ed}`);
+}
+/** Parse Google News (or any RSS) XML into news items. */
+export function parseGoogleNews(xml) {
+  const doc = new DOMParser().parseFromString(xml, 'text/xml');
+  if (doc.querySelector('parsererror')) throw new Error('not a feed');
+  const items = [...doc.querySelectorAll('item')].map(n => {
+    const src = n.querySelector('source');
+    const source = src?.textContent?.trim() || '';
+    let title = n.querySelector('title')?.textContent?.trim() || '';
+    while (source && title.endsWith(' - ' + source)) title = title.slice(0, -(source.length + 3)).trim();
+    title = title.replace(/^[-–—|·\s]+/, '').trim();
+    let host = '';
+    try { host = new URL(src?.getAttribute('url') || '').hostname.replace(/^www\./, ''); } catch {}
+    return { title, url: n.querySelector('link')?.textContent?.trim() || '', source: source || host, host, time: Date.parse(n.querySelector('pubDate')?.textContent || '') || null };
+  }).filter(x => x.title.length >= 12 && x.title !== x.source && /^https:\/\//.test(x.url));
+  return items.sort((a, b) => (b.time || 0) - (a.time || 0));
+}
+
+/** Newest first, but take turns between outlets so one busy site doesn't fill the list. */
+export function mixSources(items) {
+  const groups = new Map();
+  for (const it of items) { const k = it.source || it.host; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); }
+  const queues = [...groups.values()], out = [];
+  while (queues.some(q => q.length)) for (const q of queues) if (q.length) out.push(q.shift());
+  return out;
+}
+
+async function newsGoogle(sides) {
+  const ks = Object.keys(sides), by = {};
+  let ok = 0, err;
+  await Promise.all(ks.map(async k => {
+    const res = await Promise.allSettled(gnUrls(sides[k]).map(u => nativeText(u)));
+    const items = [];
+    for (const r of res) {
+      if (r.status !== 'fulfilled') { err = r.reason; continue; }
+      try { items.push(...parseGoogleNews(r.value)); ok++; } catch (e) { err = e; }
+    }
+    by[k] = mixSources(items.sort((a, b) => (b.time || 0) - (a.time || 0))).slice(0, 15);
+  }));
+  if (!ok) throw err || new Error('no feeds');
+  return { by, via: 'Google News' };
+}
+
+async function newsGdelt(sides) {
+  const ks = Object.keys(sides);
+  const terms = [...new Set(ks.flatMap(k => sides[k].domains?.length ? sides[k].domains.map(d => 'domain:' + d) : ['sourcecountry:' + gdeltName(sides[k].cc)]))];
+  const q = terms.length > 1 ? `(${terms.join(' OR ')})` : terms[0];
+  const url = `https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(q)}&mode=artlist&maxrecords=100&timespan=2d&sort=datedesc&format=json`;
+  let j;
+  try { j = await getJSON(url, 25000); }
+  catch (e) { // GDELT allows one request every 5 s and often throttles: wait, try once more
+    await new Promise(r => setTimeout(r, 6000));
+    j = await getJSON(url, 25000);
+  }
+  const by = Object.fromEntries(ks.map(k => [k, []]));
+  for (const a of j.articles || []) {
+    const dom = String(a.domain || '').toLowerCase(), country = String(a.sourcecountry || '').toLowerCase().replace(/[^a-z]/g, '');
+    const k = ks.find(k => sides[k].domains?.some(d => dom === d || dom.endsWith('.' + d) || d.endsWith('.' + dom)))
+      || ks.find(k => !sides[k].domains?.length && gdeltName(sides[k].cc) === country);
+    if (!k || by[k].length >= 15 || by[k].some(x => x.title === a.title)) continue;
+    const s = a.seendate || ''; // 20261217T143000Z
+    const t = s ? Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(9, 11), +s.slice(11, 13)) : null;
+    by[k].push({ title: a.title, url: a.url, source: dom, host: dom, time: t });
+  }
+  return { by, via: 'GDELT open news index' };
+}
 
 export function getNews(sides, opts) {
   const ks = Object.keys(sides);
   return cached('news:' + ks.map(k => sideKey(sides[k])).join(','), async () => {
-    const terms = [...new Set(ks.flatMap(k => sides[k].domains?.length ? sides[k].domains.map(d => 'domain:' + d) : ['sourcecountry:' + gdeltName(sides[k].cc)]))];
-    const q = terms.length > 1 ? `(${terms.join(' OR ')})` : terms[0];
-    const j = await getJSON(`https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(q)}&mode=artlist&maxrecords=100&timespan=2d&sort=datedesc&format=json`, 12000);
-    const by = Object.fromEntries(ks.map(k => [k, []]));
-    for (const a of j.articles || []) {
-      const dom = String(a.domain || '').toLowerCase(), country = String(a.sourcecountry || '').toLowerCase().replace(/[^a-z]/g, '');
-      const k = ks.find(k => sides[k].domains?.some(d => dom === d || dom.endsWith('.' + d) || d.endsWith('.' + dom)))
-        || ks.find(k => !sides[k].domains?.length && gdeltName(sides[k].cc) === country);
-      if (!k || by[k].length >= 15 || by[k].some(x => x.title === a.title)) continue;
-      const s = a.seendate || ''; // 20261217T143000Z
-      const t = s ? Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(9, 11), +s.slice(11, 13)) : null;
-      by[k].push({ title: a.title, url: a.url, source: dom, time: t });
-    }
-    return { by };
+    if (NATIVE) { try { return await newsGoogle(sides); } catch { /* fall back to GDELT */ } }
+    return newsGdelt(sides);
   }, { maxAge: 30 * 60e3, ...opts });
 }
 
@@ -115,9 +195,14 @@ export async function getFeed(url) {
   if (DEMO) throw new Error('preview');
   const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 9000);
   try {
-    const r = await fetch(url, { signal: ac.signal, referrerPolicy: 'no-referrer', credentials: 'omit' });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const doc = new DOMParser().parseFromString(await r.text(), 'text/xml');
+    let text;
+    if (NATIVE) text = await nativeText(url);
+    else {
+      const r = await fetch(url, { signal: ac.signal, referrerPolicy: 'no-referrer', credentials: 'omit' });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      text = await r.text();
+    }
+    const doc = new DOMParser().parseFromString(text, 'text/xml');
     if (doc.querySelector('parsererror')) throw new Error('not a feed');
     const items = [...doc.querySelectorAll('item, entry')].slice(0, 10).map(n => ({
       title: n.querySelector('title')?.textContent?.trim() || '(untitled)',
@@ -226,7 +311,7 @@ function demo(key) {
     const by = {};
     a.split(',').forEach((src, i) => { const k = i ? 'here' : 'home', doms = src.includes('.') ? src.split('+') : ['example.org'];
       by[k] = S[k].map((t, j) => ({ title: t, url: 'https://' + doms[j % doms.length] + '/', source: doms[j % doms.length], time: now - (j + 1) * 47 * 60e3 })); });
-    return { by };
+    return { by, via: 'sample data' };
   }
   if (kind === 'lore') return { items: [
     { k: 'day', t: 'Sample: on this date, something notable happened in your home country. The live app shows real events from Wikipedia.', url: 'https://en.wikipedia.org/wiki/Main_Page' },

@@ -10,7 +10,7 @@
 - **Currency direction:** defaults to "where I live → home" (1 EUR = x BRL), because that's how money is usually sent. One tap swaps it.
 
 - **Mascot is Mala, a suitcase** (v0.2). She rotates tips, holidays, and Wikipedia facts, always with a source link.
-- **Headlines come from outlets the user picks at setup.** Most news sites block browser apps from reading their RSS, so we ask GDELT's open index for those domains. If an outlet isn't indexed, the card says so and links to the site.
+- **Headlines come from outlets the user picks at setup.** Most news sites block browser apps from reading their RSS, so the web version asks GDELT's open index for those domains. GDELT is slow (often 12–15 s) and rate-limits to one request every 5 s, so the Android app instead fetches Google News RSS natively (`/__fetch` in `AssetClient.java`, https and GET only). That makes one request per outlet, because an OR of several `site:` filters returns only the first outlet, and then interleaves the outlets. If an outlet isn't indexed, the card says so and links to the site.
 - **Name: MalaBridge** (v0.2).
 - **Android APK** (v0.2): a minimal WebView shell built without Gradle (`android/build.sh`). It serves the bundled files from a private https origin so ES modules and storage work. No AndroidX, no Play services.
 

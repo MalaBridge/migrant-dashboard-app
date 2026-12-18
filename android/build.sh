@@ -27,7 +27,9 @@ sed 's#<script type="module" src="js/app.js"></script>#<script>window.MALABRIDGE
   --version-code "$CODE" --version-name "$VERSION" "$OUT/res.zip"
 
 # 3. Java → dex
-javac -nowarn -Xlint:-options --release 8 -classpath "$PLAT" -d "$OUT/classes" $(find src "$OUT/gen" -name '*.java')
+mkdir -p "$OUT/src/app/malabridge"
+sed "s/\"dev\"/\"$VERSION\"/" src/app/malabridge/BuildInfo.java > "$OUT/src/app/malabridge/BuildInfo.java"
+javac -nowarn -Xlint:-options --release 8 -classpath "$PLAT" -d "$OUT/classes" $(find src "$OUT/gen" "$OUT/src" -name '*.java' ! -path 'src/app/malabridge/BuildInfo.java')
 D8=("$BT/d8"); [[ -n "${R8_JAR:-}" ]] && D8=(java -cp "$R8_JAR" com.android.tools.r8.D8)
 "${D8[@]}" --release --min-api 24 --lib "$PLAT" --output "$OUT" $(find "$OUT/classes" -name '*.class')
 cp "$OUT/base.apk" "$OUT/unaligned.apk"

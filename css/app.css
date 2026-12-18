@@ -146,8 +146,12 @@ svg { display: block; }
 .err { color: var(--red); }
 
 /* time */
-.clocks { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
-.clock.here { text-align: end; }
+.clocks { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-areas: "home gap here"; align-items: center; gap: 8px; }
+.clock { container-type: inline-size; }
+.clock.home { grid-area: home; } .clock.here { grid-area: here; text-align: end; } .gap { grid-area: gap; }
+/* digits scale to the clock's own column, so they never run into the gap box (any font-size setting) */
+.clock .big { white-space: nowrap; }
+@supports (font-size: 1cqi) { .clock .big { font-size: min(3.4rem, 24cqi); } .h12 .clock .big { font-size: min(3.4rem, 16cqi); } }
 .clock .label { font-size: .9rem; color: var(--muted); margin-bottom: 4px; overflow-wrap: anywhere; }
 .clock .sub { font-size: .85rem; color: var(--muted); margin-top: 6px; }
 .gap { display: grid; justify-items: center; gap: 2px; padding: 8px 10px; border-radius: 14px; border: 1px dashed var(--edge-hi); text-align: center; }
@@ -313,9 +317,10 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--green); }
   .route { font-size: .85rem; }
   .mala { width: 64px; height: 64px; }
   .grid > .card { padding: 14px; }
-  .clocks { grid-template-columns: 1fr auto 1fr; gap: 6px; }
+  .clocks { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "home here" "gap gap"; gap: 10px 12px; }
   .big { font-size: clamp(1.75rem, 9.5vw, 2.4rem); }
-  .gap { padding: 6px; }
+  .gap { display: flex; align-items: baseline; justify-content: center; gap: .5rem; justify-self: center; padding: 6px 14px; border-radius: 999px; }
+  .gap-sub { max-width: none; font-size: .8rem; }
   .diff { font-size: 1.05rem; }
 }
 @media (max-width: 380px) { .route { display: none; } }

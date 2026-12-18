@@ -1,6 +1,6 @@
 // Offline shell: the app's own files are cached so it opens with no network.
 // Live data (rates, weather, news) is cached separately by the app in localStorage.
-const V = 'bridge-v0.2.0';
+const V = 'bridge-v0.2.1';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/time.js', 'js/data.js', 'js/services.js', 'js/mascot.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL))); self.skipWaiting(); });
