@@ -1,11 +1,15 @@
 name: Build Android APK
 # Runs on a version tag (v0.2.0, …) or by hand. Attaches the APK to a GitHub release on tags.
 # For updates that install over the old version, add repo secrets KEYSTORE_B64 (base64 of
-# android/release.keystore) and KEYSTORE_PASS. Without them a new key is made for each run.
+# android/release.keystore) and KEYSTORE_PASS. Without them a new key is made for each run,
+# and the APK is kept as a workflow artifact only (never attached to a release, where it
+# would replace the properly signed one).
 on:
   push: { tags: ['v*'] }
   workflow_dispatch:
 permissions: { contents: write }
+env:
+  HAS_KEY: ${{ secrets.KEYSTORE_B64 != '' && 'yes' || 'no' }}
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -22,10 +26,10 @@ jobs:
         env:
           R8_JAR: ${{ github.workspace }}/r8.jar
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
-          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS || format('throwaway-{0}', github.run_id) }}
         run: ./android/build.sh
       - uses: actions/upload-artifact@v4
         with: { name: MalaBridge-apk, path: android/build/MalaBridge-*.apk }
-      - if: startsWith(github.ref, 'refs/tags/')
+      - if: startsWith(github.ref, 'refs/tags/') && env.HAS_KEY == 'yes'
         uses: softprops/action-gh-release@v2
         with: { files: android/build/MalaBridge-*.apk }
