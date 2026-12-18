@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MalaBridge</title>
+<meta name="claude:search" content="MalaBridge is a one-screen companion for people living between two countries. It shows both clocks with the time difference and best hours to call, the exchange rate with a converter, prefilled flight searches, and buttons for weather, news and trending topics. A headlines section with news from both places. Glassy dark terminal look with Mala, a small suitcase mascot who shares tips and Wikipedia facts.">
+<meta name="description" content="Time zones, exchange rate, flights, weather, news and trends for your two countries. Free, open source, no tracking.">
+<meta name="theme-color" content="#11121b">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app"><p style="padding:2rem;font-family:monospace">loading malabridge…</p></div>
+<dialog id="sheet" aria-labelledby="sheet-title">
+  <div class="sheet-h"><h2 id="sheet-title"></h2>
+    <button class="icon-btn" id="sheet-close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div id="sheet-body"></div>
+</dialog>
+<noscript><p style="padding:2rem">MalaBridge needs JavaScript to run.</p></noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

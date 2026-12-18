@@ -1,0 +1,31 @@
+name: Build Android APK
+# Runs on a version tag (v0.2.0, …) or by hand. Attaches the APK to a GitHub release on tags.
+# For updates that install over the old version, add repo secrets KEYSTORE_B64 (base64 of
+# android/release.keystore) and KEYSTORE_PASS. Without them a new key is made for each run.
+on:
+  push: { tags: ['v*'] }
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: node --test tests/time.test.mjs
+      - name: SDK packages
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0" "platforms;android-34" > /dev/null
+      - name: Newer D8
+        run: curl -fsSL -o r8.jar https://dl.google.com/dl/android/maven2/com/android/tools/r8/8.13.25/r8-8.13.25.jar
+      - name: Build
+        env:
+          R8_JAR: ${{ github.workspace }}/r8.jar
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: ./android/build.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: MalaBridge-apk, path: android/build/MalaBridge-*.apk }
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with: { files: android/build/MalaBridge-*.apk }
